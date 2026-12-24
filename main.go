@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -21,6 +22,37 @@ func (v Vacancy) String() string {
 }
 
 var ErrInvalidArgument = errors.New("invalid argument")
+
+func loadVacancies(filename string) ([]Vacancy, error) {
+	data, err := os.ReadFile(filename)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return []Vacancy{}, nil
+		}
+		return nil, fmt.Errorf("loadVacancies: error read data file: %w", err)
+	}
+
+	var vacancies []Vacancy
+	if err := json.Unmarshal(data, &vacancies); err != nil {
+		return nil, fmt.Errorf("loadVacancies: error deserialize data: %w", err)
+	}
+
+	return vacancies, nil
+}
+
+func saveVacancies(filename string, vacancies []Vacancy) error {
+	data, err := json.MarshalIndent(vacancies, "", "	")
+	if err != nil {
+		return fmt.Errorf("saveVacancies: error serialize data: %w", err)
+	}
+
+	err = os.WriteFile(filename, data, 0644)
+	if err != nil {
+		return fmt.Errorf("saveVacancies: error write data file: %w", err)
+	}
+
+	return nil
+}
 
 func AddVacancy(vacancies []Vacancy, parts []string) ([]Vacancy, error) { // add <компания> <грейд> <зп>
 	if len(parts) != 4 {
@@ -92,9 +124,14 @@ func TopVacancies(vacancies []Vacancy, parts []string) ([]Vacancy, error) { // t
 	return res[:topN], nil
 }
 
-func main() {
+const dataFilename = "data.json"
 
-	var vacancies []Vacancy
+func main() {
+	vacancies, err := loadVacancies(dataFilename)
+	if err != nil {
+		fmt.Println("Error load data from file:", err)
+		return
+	}
 
 	var exit bool
 	scanner := bufio.NewScanner(os.Stdin)
@@ -121,6 +158,9 @@ func main() {
 			}
 			ListVacancies(top)
 		case "exit":
+			if err := saveVacancies(dataFilename, vacancies); err != nil {
+				fmt.Println("Error save data to file:", err)
+			}
 			exit = true
 		default:
 			fmt.Println("not known command")
